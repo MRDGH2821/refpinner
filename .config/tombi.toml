@@ -14,6 +14,10 @@ path = "https://www.schemastore.org/ryl.json"
 include = ["ryl.toml"]
 
 [[schemas]]
+path = "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/packages/cspell-types/cspell.schema.json"
+include = ["cspell.config.toml"]
+
+[[schemas]]
 path = "https://mise.jdx.dev/schema/mise.json"
 # tombi: format.rules.array-values-order = "ascending"
 include = [
@@ -37,3 +41,7 @@ include = [
   ".mise.toml",
   "mise.toml"
 ]
+
+[[schemas]]
+path = "https://www.schemastore.org/bunfig.json"
+include = ["bunfig.toml"]

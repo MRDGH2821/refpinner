@@ -1,4 +1,4 @@
-# Pin CI
+# Refpinner
 
 [![Copier](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/copier-org/copier/refs/heads/master/img/badge/black-badge.json)](https://github.com/copier-org/copier)
 
@@ -153,7 +153,7 @@ updates. Tags with different numeric precision are not compared.
 
 If this project is a tool, CLI, or library that reads its own configuration,
 support resolving it from a project-level `.config/` directory
-(e.g. `.config/pin-ci.toml`) alongside
+(e.g. `.config/refpinner.toml`) alongside
 any other locations you accept. It keeps consumers' repo roots tidy and follows
 an emerging cross-ecosystem convention:
 

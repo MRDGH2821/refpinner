@@ -30,6 +30,7 @@ opencode.json
 .devenv
 .direnv
 .git
+.out/
 .pre-commit-config.yaml
 .svn
 .venv/
