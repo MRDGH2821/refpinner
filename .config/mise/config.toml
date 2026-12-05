@@ -75,6 +75,7 @@ mr-boxington = "1.32.0"
 pkl = "0.33.1"
 "pypi:lorenzwalthert/gitignore-tidy" = "latest"
 "pypi:toml-sort" = "0.26.0"
+"pypi:zensical" = "0.1.5"
 python = "3.15.2"
 rumdl = "0.3.10"
 rust = { components = ["clippy", "rustfmt"], mr_boxington = true, version = "1.100.1" }
