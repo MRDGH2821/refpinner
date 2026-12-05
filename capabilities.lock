@@ -1,6 +1,6 @@
 version: 1
 generator: capa@2.4.0
-generatedAt: '2026-11-12T21:54:57.583Z'
+generatedAt: '2026-12-05T21:29:38.391Z'
 skills:
   - id: atomic-commits
     source: github
@@ -26,6 +26,22 @@ skills:
     requestedRef: null
     resolvedRef: d7af1197d4214599b8143794212b6094c9096d99
     resolvedVersion: v2.4.0
+  - id: docs-guard
+    source: github
+    repo: amelnagdy/guard-skills
+    skillName: docs-guard
+    requestedVersion: null
+    requestedRef: null
+    resolvedRef: d63607391ffd6b2763a3e62cb05a8e00b891a937
+    resolvedVersion: v1.0.0
+  - id: documentation-writer
+    source: github
+    repo: github/awesome-copilot
+    skillName: documentation-writer
+    requestedVersion: null
+    requestedRef: null
+    resolvedRef: 30a0d7465b14b05e05949d6588b99f7af0c537b4
+    resolvedVersion: null
   - id: gh
     source: github
     repo: cli/cli

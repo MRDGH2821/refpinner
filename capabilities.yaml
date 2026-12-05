@@ -148,4 +148,12 @@ skills:
       repo: nullswan/atomic-commits@atomic-commits
     id: atomic-commits
     type: github
+  - def:
+      repo: github/awesome-copilot@documentation-writer
+    id: documentation-writer
+    type: github
+  - def:
+      repo: amelnagdy/guard-skills@docs-guard
+    id: docs-guard
+    type: github
 tools: []
