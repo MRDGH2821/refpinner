@@ -10,11 +10,15 @@
 
 ## Install
 
-```sh
-# Verified download via mise (Packslip)
-mise use -g packslip:github.com/MRDGH2821/refpinner
+Verified download via [mise](https://mise.jdx.dev/) (Packslip):
 
-# Or from source with Cargo
+```sh
+mise use -g packslip:github.com/MRDGH2821/refpinner
+```
+
+Or from source with Cargo:
+
+```sh
 cargo install --git https://github.com/MRDGH2821/refpinner
 ```
 
