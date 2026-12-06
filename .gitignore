@@ -27,6 +27,7 @@ opencode.json
 # others
 *.local
 .DS_Store
+.cache/
 .devenv
 .direnv
 .git
@@ -41,4 +42,5 @@ dist/
 megalinter-reports/
 node_modules/
 report/
+site/
 target/
