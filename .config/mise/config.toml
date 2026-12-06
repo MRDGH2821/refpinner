@@ -27,6 +27,7 @@ HK_MISE = 1
 
 [hooks]
 # Automatically install/update git hooks when tools are installed.
+enter = ["capa start"]
 # Then reconcile agent capabilities — capa is installed as a mise tool, so it
 # is guaranteed present by the time postinstall runs.
 postinstall = ["hk install --mise", { task = "ai-setup" }]
@@ -42,6 +43,7 @@ use_git_credentials = true
 [tasks]
 ai-setup = "capa install --yes"
 check = ["hk check --all", "cog check"]
+docs = "zensical serve"
 prepare-ci = ["bun ci"]
 
 [tasks.format]
@@ -54,30 +56,31 @@ run = ["bun install", { task = "ai-setup" }]
 
 [tools]
 "aqua:google/keep-sorted" = "0.11.0"
-"aqua:owenlamont/ryl" = "0.29.0"
+"aqua:owenlamont/ryl" = "0.30.0"
 betterleaks = "1.10.1"
-bun = "1.4.4"
+bun = "1.4.5"
 cargo-dist = "latest"
 "cargo:cargo-edit" = "0.13.14"
 "cargo:cargo-xwin" = "0.23.1"
 clang = "23.1.5"
 cocogitto = "7.0.0"
-cspell = "10.5.1"
+cspell = "10.7.0"
 editorconfig-checker = "4.0.2"
-gh = "2.104.0"
+gh = "2.106.0"
 git-cliff = "2.14.2"
 "github:MRDGH2821/Sort-Markdown-Tables" = "0.6.0"
 "github:infragate/capa" = "2.4.0"
-hk = { version = "2.13.0", workflow = "release.yml" }
+hk = { version = "2.15.0", workflow = "release.yml" }
 ls-lint = "2.3.2"
-mr-boxington = "latest"
-pkl = "0.33.0"
+mr-boxington = "1.32.0"
+pkl = "0.33.1"
 "pypi:lorenzwalthert/gitignore-tidy" = "latest"
 "pypi:toml-sort" = "0.26.0"
-python = "latest"
-rumdl = "0.3.4"
-rust = { components = ["clippy", "rustfmt"], mr_boxington = true, version = "stable" }
-tombi = "1.11.3"
-typos = "1.52.2"
-uv = "0.13.8"
+"pypi:zensical" = "0.1.5"
+python = "3.15.2"
+rumdl = "0.3.10"
+rust = { components = ["clippy", "rustfmt"], mr_boxington = true, version = "1.100.1" }
+tombi = "1.11.4"
+typos = "1.53.0"
+uv = "0.13.12"
 yq = "4.54.3"

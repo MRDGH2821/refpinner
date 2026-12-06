@@ -1,7 +1,10 @@
 ---
-_commit: v0.28.0
+_commit: v0.33.0
 _src_path: gh:MRDGH2821/copier-mr-mise
 ci: github
-project_name: Pin CI
+project_name: Refpinner
 use_ai: true
+use_python: false
+use_rust: true
 use_taste_skill: false
+use_typst: false

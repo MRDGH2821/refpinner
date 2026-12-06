@@ -1,0 +1,60 @@
+---
+concurrency:
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.event_name == 'pull_request' && format('{0}-{1}', github.ref, github.workflow) || 'pages' }}
+jobs:
+  build:
+    name: Build docs
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          cache: true
+      - run: mise exec -- zensical build --clean --strict
+      - if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0 (track: v5)
+        with:
+          path: site
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    name: Deploy docs
+    needs: build
+    permissions:
+      id-token: write
+      pages: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0 (track: v6)
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1 (track: v5)
+name: Docs
+on: # ryl disable-line rule:truthy
+  pull_request:
+    branches:
+      - main
+      - master
+      - dev
+    paths:
+      - .config/mise/config.toml
+      - .github/workflows/docs.yml
+      - docs/src/**
+      - zensical.toml
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - .config/mise/config.toml
+      - .github/workflows/docs.yml
+      - docs/src/**
+      - zensical.toml
+  workflow_dispatch: {}
+permissions: {}
