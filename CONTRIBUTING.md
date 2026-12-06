@@ -136,3 +136,20 @@ Include the following information:
 Review the final diff and keep unrelated changes out of the request.
 Respond to review feedback and fix failed CI checks.
 The configured GitHub, GitLab, or Forgejo pipeline runs mise checks and MegaLinter.
+
+## Preview documentation
+
+End-user documentation lives in `docs/src/` and builds with [Zensical](https://zensical.org/) (`zensical.toml`):
+
+```sh
+mise run docs
+mise exec -- zensical build --strict
+```
+
+## Releases
+
+Multi-platform binaries ship via [cargo-dist](https://axodotdev.github.io/cargo-dist/) (`.github/workflows/release.yml`).
+Push a version tag such as `v0.1.0` to build archives, shell/PowerShell installers, and a GitHub Release.
+After announce, [packslip](https://packslip.dev/) signs `packslip.sigstore.json` so installers like `mise` can verify downloads (`mise use -g packslip:github.com/MRDGH2821/refpinner`).
+
+Config lives in `dist-workspace.toml`. The release workflow is marked `allow-dirty = ["ci"]` so the same-repo reusable workflow path stays `./.github/workflows/packslip.yml`.

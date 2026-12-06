@@ -18,7 +18,7 @@ mise use -g packslip:github.com/MRDGH2821/refpinner
 cargo install --git https://github.com/MRDGH2821/refpinner
 ```
 
-Prebuilt installers and archives for Linux, macOS, and Windows are published on [GitHub Releases](https://github.com/MRDGH2821/refpinner/releases).
+Prebuilt installers and archives for Linux, macOS, and Windows are published on [GitHub Releases](https://github.com/MRDGH2821/refpinner/releases), with `packslip.sigstore.json` signatures verified by `mise`.
 
 ## Quickstart
 
@@ -46,34 +46,6 @@ End-user documentation lives in [`docs/src/`](./docs/src/index.md) and builds wi
 - Reference: [CLI](docs/src/reference/cli.md), [Configuration](docs/src/reference/configuration.md), [Exit codes and JSON](docs/src/reference/exit-codes-and-json.md)
 - Explanation: [How pinning works](docs/src/explanation/how-pinning-works.md), [Version updates](docs/src/explanation/version-updates.md)
 
-To preview the documentation site locally:
-
-```sh
-mise run docs
-```
-
-## Releases
-
-Multi-platform binaries ship via [cargo-dist](https://axodotdev.github.io/cargo-dist/) (`.github/workflows/release.yml`).
-Push a version tag such as `v0.1.0` to build archives, shell/PowerShell installers, and a GitHub Release.
-After announce, [packslip](https://packslip.dev/) signs `packslip.sigstore.json` so installers like `mise` can verify downloads (`mise use -g packslip:github.com/MRDGH2821/refpinner`).
-
-Config lives in `dist-workspace.toml`. The release workflow is marked `allow-dirty = ["ci"]` so the same-repo reusable workflow path stays `./.github/workflows/packslip.yml`.
-
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup, checks, and the contribution workflow.
-
-## Recommendations
-
-### Configuration directory
-
-If this project is a tool, CLI, or library that reads its own configuration,
-support resolving it from a project-level `.config/` directory
-(e.g. `.config/refpinner.toml`) alongside
-any other locations you accept. It keeps consumers' repo roots tidy and follows
-an emerging cross-ecosystem convention:
-
-- <https://github.com/numtide/prj-spec> — project directory specification
-- <https://dot-config.github.io/> — the `.config/` directory convention
-- <https://github.com/pi0/config-dir> — reference implementation for resolving it
