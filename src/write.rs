@@ -18,16 +18,18 @@ pub enum Value {
 /// Applies `edits` to `original`, the text read from `path`, and replaces the file.
 ///
 /// The replacement must parse to the same YAML events as `original`, except that each
-/// scalar listed in `values` must hold its new value. Before the file changes, its exact
-/// bytes go to the first free `<name>.bkp`, `<name>.bkp2`, ... with the same permissions.
-/// The new text goes to a temporary file that is renamed over the original. Returns the
-/// backup path. On any error the original file is unchanged and no backup is left.
+/// scalar listed in `values` must hold its new value. When `create_backup` is `true`, the
+/// original bytes go to the first free `<name>.bkp`, `<name>.bkp2`, ... with the same
+/// permissions before replacing the file, and that backup path is returned. The new text
+/// goes to a temporary file that is renamed over the original. On any error the original
+/// file is unchanged and no backup is left.
 pub fn replace(
     path: &Path,
     original: &str,
     edits: &[Edit],
     values: &[Value],
-) -> Result<PathBuf, String> {
+    create_backup: bool,
+) -> Result<Option<PathBuf>, String> {
     let replacement = edit::apply(original, edits);
     validate(original, &replacement, values)?;
     let meta = fs::symlink_metadata(path).map_err(|error| error.to_string())?;
@@ -38,8 +40,14 @@ pub fn replace(
     if fs::read(path).map_err(|error| error.to_string())? != original.as_bytes() {
         return Err(String::from("file changed while refpinner was running"));
     }
-    let backup = backup(path, original.as_bytes(), &meta.permissions())
-        .map_err(|error| format!("cannot create backup: {error}"))?;
+    let backup = if create_backup {
+        Some(
+            backup(path, original.as_bytes(), &meta.permissions())
+                .map_err(|error| format!("cannot create backup: {error}"))?,
+        )
+    } else {
+        None
+    };
     let temp = sibling(path, &format!(".{}.tmp", std::process::id()), true);
     let written = create(&temp, replacement.as_bytes(), &meta.permissions()).and_then(|()| {
         fs::rename(&temp, path).inspect_err(|_| {
@@ -48,7 +56,9 @@ pub fn replace(
     });
     if let Err(error) = written {
         // Backups exist only for files that changed.
-        let _ = fs::remove_file(&backup);
+        if let Some(backup) = &backup {
+            let _ = fs::remove_file(backup);
+        }
         return Err(format!("cannot replace file: {error}"));
     }
     Ok(backup)
@@ -180,6 +190,7 @@ mod tests {
             original,
             &edits,
             &[Value::Scalar(1, 4, String::from("x@ab"))],
+            true,
         );
         assert!(result.is_err());
         assert_eq!(

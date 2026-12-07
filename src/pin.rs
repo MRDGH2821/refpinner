@@ -1,7 +1,9 @@
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+use crate::config::BackupPolicy;
 
 use crate::discover::Scan;
 use crate::edit::{self, Edit};
@@ -31,20 +33,27 @@ struct PendingFile {
     path: PathBuf,
     shown: String,
     source: String,
+    backup_policy: BackupPolicy,
     changes: Vec<(usize, write::Value, Vec<Edit>)>,
 }
 
 /// Previews pins for the unpinned references in the files selected by `scan`.
 ///
-/// With `write`, each file's pins are applied with a backup. When stdin is a terminal the
-/// user picks each pin; otherwise every pin that resolved is applied.
-pub fn run(scan: &Scan, write: bool, settings: &Actions) -> ExitCode {
+/// With `write`, each file's pins are applied using `backup_override` or project settings.
+/// When stdin is a terminal the user picks each pin; otherwise every pin that resolved is applied.
+pub fn run(
+    scan: &Scan,
+    write: bool,
+    backup_override: Option<BackupPolicy>,
+    settings: &Actions,
+) -> ExitCode {
     let mut resolver = Resolver::default();
     let mut registry = Registry::from_env();
     let mut gitlab = crate::gitlab_resolve::GitLab::from_env();
     apply(
         scan,
         write,
+        backup_override,
         State::Unpinned,
         "pin",
         |input, source, reference| {
@@ -71,11 +80,13 @@ pub fn run(scan: &Scan, write: bool, settings: &Actions) -> ExitCode {
 /// Previews the change `plan` returns for each `target` reference in the files selected by
 /// `scan`; `None` means the reference needs no change.
 ///
-/// With `write`, each file's changes are applied with a backup. When stdin is a terminal the
-/// user picks each `noun`; otherwise every change that resolved is applied.
+/// With `write`, each file's changes are applied using `backup_override` or project settings.
+/// When stdin is a terminal the user picks each `noun`; otherwise every change that resolved is
+/// applied.
 pub fn apply(
     scan: &Scan,
     write: bool,
+    backup_override: Option<BackupPolicy>,
     target: State,
     noun: &str,
     mut plan: impl FnMut(&crate::discover::Input, &str, &Reference) -> Result<Option<Change>, String>,
@@ -92,6 +103,7 @@ pub fn apply(
     let select_updates = interactive && noun == "update";
     let mut pending = Vec::new();
     let mut options = Vec::new();
+    let mut vcs = crate::vcs::Detector::default();
     let mut status = OK;
     for input in discovery.files {
         let file = &input.path;
@@ -170,11 +182,15 @@ pub fn apply(
                 }
             }
         }
+        let backup_policy = backup_override
+            .or(input.settings.backup)
+            .unwrap_or_default();
         if select_updates && !changes.is_empty() {
             pending.push(PendingFile {
                 path: file.clone(),
                 shown,
                 source,
+                backup_policy,
                 changes,
             });
             continue;
@@ -182,15 +198,17 @@ pub fn apply(
         if chosen.is_empty() {
             continue;
         }
-        match write::replace(file, &source, &chosen, &values) {
-            Ok(backup) => println!(
-                "wrote {shown} (backup {})",
-                display(backup.strip_prefix(root).unwrap_or(&backup))
-            ),
-            Err(error) => {
-                eprintln!("refpinner: {shown}: not written: {error}");
-                status = ERROR;
-            }
+        if !write_and_report(
+            file,
+            &shown,
+            root,
+            &source,
+            &chosen,
+            &values,
+            backup_policy,
+            &mut vcs,
+        ) {
+            status = ERROR;
         }
     }
     if !options.is_empty() {
@@ -207,20 +225,60 @@ pub fn apply(
             if edits.is_empty() {
                 continue;
             }
-            match write::replace(&file.path, &file.source, &edits, &values) {
-                Ok(backup) => println!(
-                    "wrote {} (backup {})",
-                    file.shown,
-                    display(backup.strip_prefix(root).unwrap_or(&backup))
-                ),
-                Err(error) => {
-                    eprintln!("refpinner: {}: not written: {error}", file.shown);
-                    status = ERROR;
-                }
+            if !write_and_report(
+                &file.path,
+                &file.shown,
+                root,
+                &file.source,
+                &edits,
+                &values,
+                file.backup_policy,
+                &mut vcs,
+            ) {
+                status = ERROR;
             }
         }
     }
     ExitCode::from(status)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_and_report(
+    path: &Path,
+    shown: &str,
+    root: &Path,
+    source: &str,
+    edits: &[Edit],
+    values: &[write::Value],
+    policy: BackupPolicy,
+    vcs: &mut crate::vcs::Detector,
+) -> bool {
+    let create_backup = should_backup(policy, path, vcs);
+    match write::replace(path, source, edits, values, create_backup) {
+        Ok(Some(backup)) => {
+            println!(
+                "wrote {shown} (backup {})",
+                display(backup.strip_prefix(root).unwrap_or(&backup))
+            );
+            true
+        }
+        Ok(None) => {
+            println!("wrote {shown}");
+            true
+        }
+        Err(error) => {
+            eprintln!("refpinner: {shown}: not written: {error}");
+            false
+        }
+    }
+}
+
+fn should_backup(policy: BackupPolicy, file: &Path, vcs: &mut crate::vcs::Detector) -> bool {
+    match policy {
+        BackupPolicy::Always => true,
+        BackupPolicy::Never => false,
+        BackupPolicy::Auto => !vcs.is_tracked(file),
+    }
 }
 
 fn select(options: &[String]) -> Vec<usize> {

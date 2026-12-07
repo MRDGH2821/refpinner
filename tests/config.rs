@@ -26,6 +26,7 @@ fn refpinner(dir: &Path, env: &[(&str, &str)], args: &[&str]) -> Output {
         .current_dir(dir)
         .env_remove("REFPINNER_CONFIG")
         .env_remove("REFPINNER_NO_SYMLINK_WARNINGS")
+        .env_remove("REFPINNER_BACKUP")
         // A closed local port keeps tests away from real forges.
         .env("REFPINNER_GITHUB_API_URL", "http://127.0.0.1:9");
     for (key, value) in env {
@@ -632,4 +633,146 @@ fn nested_projects_use_their_own_configuration_and_do_not_inherit() {
             unpinned("plain/.github/workflows/a.yml"),
         )
     );
+}
+
+#[test]
+fn backup_policy_validates_schema_and_inheritance() {
+    let invalid = tree(
+        "backup-invalid",
+        &[("refpinner.toml", "backup = \"sometimes\"\n")],
+    );
+    let output = refpinner(&invalid, &[], &["config", "validate"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("invalid config"),
+        "{}",
+        stderr(&output)
+    );
+
+    let valid = tree(
+        "backup-inherit",
+        &[
+            ("base.toml", "backup = \"never\"\n"),
+            (
+                "refpinner.toml",
+                "extends = [\"base.toml\"]\nbackup = \"always\"\n",
+            ),
+        ],
+    );
+    let output = refpinner(&valid, &[], &["config", "validate"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+}
+
+#[cfg(unix)]
+#[test]
+fn backup_policy_obeys_precedence_and_short_circuits_vcs_checks() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let forge = common::Forge::new(&[(
+        "/repos/owner/repo/git/ref/tags/v1",
+        200,
+        r#"{"object":{"sha":"1111111111111111111111111111111111111111","type":"commit"}}"#,
+    )]);
+    let root = std::env::temp_dir().join(format!("refpinner-cfg-backup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bin_dir = root.join("bin");
+    std::fs::create_dir_all(root.join(".hg")).expect("create .hg");
+    std::fs::create_dir_all(root.join(".github/workflows")).expect("create workflows");
+    std::fs::create_dir_all(&bin_dir).expect("create bin");
+    let log_file = root.join("hg-calls.log");
+    let stub = bin_dir.join("hg");
+    std::fs::write(
+        &stub,
+        format!(
+            "#!/bin/sh\necho \"$*\" >> \"{}\"\necho \"C .github/workflows/ci.yml\"\n",
+            log_file.display()
+        ),
+    )
+    .expect("write hg stub");
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+    let workflow_path = root.join(".github/workflows/ci.yml");
+    let config_path = root.join("refpinner.toml");
+
+    // 1. Config `always` creates backup and never invokes `hg`.
+    std::fs::write(&workflow_path, UNPINNED).expect("write workflow");
+    std::fs::write(&config_path, "backup = \"always\"\n").expect("write config");
+    let out = refpinner(
+        &root,
+        &[
+            ("REFPINNER_GITHUB_API_URL", &forge.url),
+            ("PATH", &bin_dir.to_string_lossy()),
+        ],
+        &["pin", "--write"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(root.join(".github/workflows/ci.yml.bkp").exists());
+    assert!(!log_file.exists(), "hg should not be called for always");
+
+    // 2. REFPINNER_BACKUP=never overrides config `always` and never invokes `hg`.
+    std::fs::remove_file(root.join(".github/workflows/ci.yml.bkp")).expect("remove bkp");
+    std::fs::write(&workflow_path, UNPINNED).expect("reset workflow");
+    let out = refpinner(
+        &root,
+        &[
+            ("REFPINNER_GITHUB_API_URL", &forge.url),
+            ("REFPINNER_BACKUP", "never"),
+            ("PATH", &bin_dir.to_string_lossy()),
+        ],
+        &["pin", "--write"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(!root.join(".github/workflows/ci.yml.bkp").exists());
+    assert!(!log_file.exists(), "hg should not be called for never");
+
+    // 3. --backup overrides REFPINNER_BACKUP=never and never invokes `hg`.
+    std::fs::write(&workflow_path, UNPINNED).expect("reset workflow");
+    let out = refpinner(
+        &root,
+        &[
+            ("REFPINNER_GITHUB_API_URL", &forge.url),
+            ("REFPINNER_BACKUP", "never"),
+            ("PATH", &bin_dir.to_string_lossy()),
+        ],
+        &["pin", "--write", "--backup"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(root.join(".github/workflows/ci.yml.bkp").exists());
+    assert!(!log_file.exists(), "hg should not be called for --backup");
+
+    // 4. --no-backup overrides REFPINNER_BACKUP=always and never invokes `hg`.
+    std::fs::remove_file(root.join(".github/workflows/ci.yml.bkp")).expect("remove bkp");
+    std::fs::write(&workflow_path, UNPINNED).expect("reset workflow");
+    let out = refpinner(
+        &root,
+        &[
+            ("REFPINNER_GITHUB_API_URL", &forge.url),
+            ("REFPINNER_BACKUP", "always"),
+            ("PATH", &bin_dir.to_string_lossy()),
+        ],
+        &["pin", "--write", "--no-backup"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(!root.join(".github/workflows/ci.yml.bkp").exists());
+    assert!(
+        !log_file.exists(),
+        "hg should not be called for --no-backup"
+    );
+
+    // 5. Invalid REFPINNER_BACKUP fails; --backup + --no-backup conflicts.
+    let bad_env = refpinner(
+        &root,
+        &[
+            ("REFPINNER_GITHUB_API_URL", &forge.url),
+            ("REFPINNER_BACKUP", "bogus"),
+        ],
+        &["pin", "--write"],
+    );
+    assert_eq!(bad_env.status.code(), Some(2));
+    assert!(stderr(&bad_env).contains("REFPINNER_BACKUP"));
+
+    let conflict = refpinner(&root, &[], &["pin", "--write", "--backup", "--no-backup"]);
+    assert_ne!(conflict.status.code(), Some(0));
+
+    let _ = std::fs::remove_dir_all(&root);
 }

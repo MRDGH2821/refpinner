@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use crate::config::Settings;
+use crate::config::{BackupPolicy, Settings};
 use crate::discover::Scan;
 use crate::edit::Edit;
 use crate::image;
@@ -21,6 +21,7 @@ use crate::version::{self, Limit, Releases};
 pub fn run(
     scan: &Scan,
     write: bool,
+    backup_override: Option<BackupPolicy>,
     limit: Option<Limit>,
     releases: Releases,
     follow_default_branch: bool,
@@ -31,6 +32,7 @@ pub fn run(
     pin::apply(
         scan,
         write,
+        backup_override,
         State::Pinned,
         "update",
         |input, source, reference| {

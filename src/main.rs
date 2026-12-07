@@ -13,6 +13,7 @@ mod registry;
 mod resolve;
 mod settings;
 mod update;
+mod vcs;
 mod version;
 mod write;
 
@@ -57,9 +58,11 @@ enum Command {
     },
     /// Preview pins for unpinned references; edit files only with --write
     Pin {
-        /// Apply the pins, saving each original file to a numbered .bkp backup first
+        /// Apply the pins, saving a numbered .bkp backup when the file is not tracked by VCS
         #[arg(long)]
         write: bool,
+        #[command(flatten)]
+        backup: BackupArgs,
         #[command(flatten)]
         scan: discover::Scan,
     },
@@ -87,12 +90,42 @@ enum Command {
         /// Fail instead of updating, because updates need network access
         #[arg(long)]
         offline: bool,
-        /// Apply the updates, saving each original file to a numbered .bkp backup first
+        /// Apply the updates, saving a numbered .bkp backup when the file is not tracked by VCS
         #[arg(long)]
         write: bool,
         #[command(flatten)]
+        backup: BackupArgs,
+        #[command(flatten)]
         scan: discover::Scan,
     },
+}
+
+#[derive(clap::Args, Clone, Copy)]
+struct BackupArgs {
+    /// Always create numbered .bkp backups, even for VCS-tracked files
+    #[arg(long, conflicts_with = "no_backup")]
+    backup: bool,
+    /// Never create .bkp backups, even outside VCS repositories
+    #[arg(long)]
+    no_backup: bool,
+}
+
+impl BackupArgs {
+    fn resolve(self) -> Result<Option<config::BackupPolicy>, String> {
+        if self.backup {
+            return Ok(Some(config::BackupPolicy::Always));
+        }
+        if self.no_backup {
+            return Ok(Some(config::BackupPolicy::Never));
+        }
+        match std::env::var("REFPINNER_BACKUP") {
+            Ok(value) => <config::BackupPolicy as clap::ValueEnum>::from_str(&value, false)
+                .map(Some)
+                .map_err(|_| String::from("REFPINNER_BACKUP must be auto, always or never")),
+            Err(std::env::VarError::NotPresent) => Ok(None),
+            Err(_) => Err(String::from("REFPINNER_BACKUP must be valid Unicode")),
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -125,7 +158,17 @@ fn main() -> ExitCode {
             },
             &cli.actions,
         ),
-        Command::Pin { write, scan } => pin::run(&scan, write, &cli.actions),
+        Command::Pin {
+            write,
+            backup,
+            scan,
+        } => {
+            let backup = match backup.resolve() {
+                Ok(policy) => policy,
+                Err(error) => return lint::fail(&error),
+            };
+            pin::run(&scan, write, backup, &cli.actions)
+        }
         Command::Update { offline: true, .. } => {
             lint::fail("update needs network access and cannot run offline")
         }
@@ -137,6 +180,7 @@ fn main() -> ExitCode {
             rc,
             follow_default_branch,
             write,
+            backup,
             scan,
             ..
         } => {
@@ -158,6 +202,10 @@ fn main() -> ExitCode {
                     Err(_) => return lint::fail("REFPINNER_UPDATE_LIMIT must be valid Unicode"),
                 },
             };
+            let backup = match backup.resolve() {
+                Ok(policy) => policy,
+                Err(error) => return lint::fail(&error),
+            };
             let releases = match (pre, rc) {
                 (true, _) => version::Releases::Pre,
                 (_, true) => version::Releases::Rc,
@@ -166,6 +214,7 @@ fn main() -> ExitCode {
             update::run(
                 &scan,
                 write,
+                backup,
                 limit,
                 releases,
                 follow_default_branch,
