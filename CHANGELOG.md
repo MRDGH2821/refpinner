@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file. See [conven
 
 ---
 
+## [0.3.0](https://github.com/MRDGH2821/refpinner/compare/v0.2.1..v0.3.0) - 2026-12-07
+
+### Documentation
+
+- add end-user documentation site under docs/src - ([0c90159](https://github.com/MRDGH2821/refpinner/commit/0c90159a12127af33fb8efba74a81b80918c708e)) - MRDGH2821
+- update README with overview, quickstart, and docs links - ([ce39ca2](https://github.com/MRDGH2821/refpinner/commit/ce39ca2c7515868e09f35102a71425c9a7e8ba48)) - MRDGH2821
+- move maintainer sections from README to CONTRIBUTING - ([6271d3c](https://github.com/MRDGH2821/refpinner/commit/6271d3c8b44002287a3633e6495e2784c6708408)) - MRDGH2821
+- split README install commands into separate blocks - ([ccbadb6](https://github.com/MRDGH2821/refpinner/commit/ccbadb696bf6956b176c25998a5c0ef623c71e7f)) - MRDGH2821
+- document VCS-aware backup policy and ADR 0002 - ([97d484a](https://github.com/MRDGH2821/refpinner/commit/97d484ac5bd7c80df26465606bdeb71793371b3c)) - MRDGH2821
+
+### Features
+
+- skip .bkp backups for VCS-tracked files by default - ([2078c1c](https://github.com/MRDGH2821/refpinner/commit/2078c1c92ca0116fd40743b791bbef60d7a7eaad)) - MRDGH2821
+
+### Miscellaneous Chores
+
+- **(copier)** update template - ([201eb15](https://github.com/MRDGH2821/refpinner/commit/201eb156ee0068c2975576664897d054ee15be95)) - MRDGH2821
+- **(cspell)** add Zensical terms to dictionary - ([bb84f7d](https://github.com/MRDGH2821/refpinner/commit/bb84f7d805fe835ca9f3a680656751d0944a89cc)) - MRDGH2821
+- **(cspell)** add darcs, fslckout, and HGPLAIN to dictionary - ([56291c0](https://github.com/MRDGH2821/refpinner/commit/56291c0622a0aeff134074b0e6a33347b9bccc82)) - MRDGH2821
+- add docs related skills - ([c812654](https://github.com/MRDGH2821/refpinner/commit/c812654aa57be7a801e7da48b1c91b937b4f361f)) - MRDGH2821
+- merge pull request #36 from MRDGH2821/MRDGH2821/docs/end-user-docs - ([748c375](https://github.com/MRDGH2821/refpinner/commit/748c3750417383545b0e2ed7473780043cdb603c)) - Mihir Rabade
+- merge pull request #38 from MRDGH2821/MRDGH2821/feat/vcs-backup-detection - ([a6b4cdf](https://github.com/MRDGH2821/refpinner/commit/a6b4cdf6134913e89ae3b89e47899ff8e06b1947)) - Mihir Rabade
+
+### Build
+
+- **(mise)** add zensical - ([e8374b2](https://github.com/MRDGH2821/refpinner/commit/e8374b2e0fcb691d0bb182d463ac1e5dba0d22cc)) - MRDGH2821
+- **(mise)** add docs task to serve Zensical site - ([8114cd0](https://github.com/MRDGH2821/refpinner/commit/8114cd03eb47a2913f5ae9421b65a5ef8b2ef5ac)) - MRDGH2821
+
+### Ci
+
+- **(github)** add Zensical GitHub Pages workflow - ([55964eb](https://github.com/MRDGH2821/refpinner/commit/55964ebd75ec05f998b0d387f66f43a41ad4cdd6)) - MRDGH2821
+- **(github)** prevent cancelling in-flight pages deploys - ([9617d21](https://github.com/MRDGH2821/refpinner/commit/9617d215cb006ca77a4b8b5394a997dbffe2a094)) - MRDGH2821
+- update pins - ([5cdd418](https://github.com/MRDGH2821/refpinner/commit/5cdd41867d04df9fde886fc26e322269e2098f61)) - MRDGH2821
+
+---
+
 ## [0.2.1](https://github.com/MRDGH2821/refpinner/compare/v0.2.0..v0.2.1) - 2026-11-23
 
 ### Bug Fixes

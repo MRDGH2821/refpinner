@@ -1,6 +1,6 @@
 {
   "name": "refpinner",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "engines": {
     "bun": "^1.4.5"
   },
