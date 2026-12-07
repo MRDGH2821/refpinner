@@ -5,7 +5,7 @@
 **Refpinner** is a local-first CLI for linting, pinning, and updating CI/CD dependencies across **GitHub Actions**, **Forgejo Actions**, **Gitea Actions**, and **GitLab CI**.
 
 - **Offline by default:** `refpinner lint` makes no network calls unless you pass `--online`.
-- **Safe previews & writes:** `pin` and `update` show line diffs first and only modify files with `--write`, verifying YAML AST invariants and saving numbered `.bkp` backups before replacing files.
+- **Safe previews & writes:** `pin` and `update` show line diffs first and only modify files with `--write`, verifying YAML AST invariants and saving numbered `.bkp` backups for files not tracked by a supported VCS (configurable via `backup`, `--backup`, or `--no-backup`).
 - **Multi-platform:** Covers action/reusable-workflow commit SHAs, container image digests (`@sha256:...`), and GitLab project `include` refs.
 
 ## Install
@@ -33,7 +33,7 @@ refpinner lint
 # 2. Preview commit/digest pins
 refpinner pin
 
-# 3. Apply pins (creates numbered .bkp backups)
+# 3. Apply pins (skips .bkp for VCS-tracked files; pass --backup to force)
 refpinner pin --write
 
 # 4. Preview updates within the current major version

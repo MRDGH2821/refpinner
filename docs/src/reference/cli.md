@@ -49,9 +49,11 @@ Preview pins for unpinned references; edit files only with `--write`.
 refpinner pin [OPTIONS] [FILES]...
 ```
 
-| Option    | Description                                                                 |
-| --------- | --------------------------------------------------------------------------- |
-| `--write` | Apply the pins, saving each original file to a numbered `.bkp` backup first |
+| Option        | Env var                   | Description                                                                                               |
+| ------------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `--write`     | —                         | Apply the pins, saving a numbered `.bkp` backup when the file is not tracked by VCS                       |
+| `--backup`    | `REFPINNER_BACKUP=always` | Always create numbered `.bkp` backups, even for VCS-tracked files (mutually exclusive with `--no-backup`) |
+| `--no-backup` | `REFPINNER_BACKUP=never`  | Never create `.bkp` backups, even outside VCS repositories                                                |
 
 ## `refpinner update`
 
@@ -70,7 +72,9 @@ refpinner update [OPTIONS] [FILES]...
 | `--rc`                    | —                              | Admit release candidates as well as stable releases                                                              |
 | `--follow-default-branch` | —                              | Follow the default branch for pins without an annotation                                                         |
 | `--offline`               | —                              | Fail immediately (`exit 2`), because updates need network access                                                 |
-| `--write`                 | —                              | Apply the updates, saving each original file to a numbered `.bkp` backup first                                   |
+| `--write`                 | —                              | Apply the updates, saving a numbered `.bkp` backup when the file is not tracked by VCS                           |
+| `--backup`                | `REFPINNER_BACKUP=always`      | Always create numbered `.bkp` backups, even for VCS-tracked files (mutually exclusive with `--no-backup`)        |
+| `--no-backup`             | `REFPINNER_BACKUP=never`       | Never create `.bkp` backups, even outside VCS repositories                                                       |
 
 ## `refpinner config validate`
 
