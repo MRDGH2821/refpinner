@@ -70,7 +70,7 @@ Example preview output:
 
 Nothing is written to disk yet. Notice how `refpinner` appends a comment recording the resolved exact tag (`v4.2.2`) and the track (`v4`) so future updates know which version line to follow.
 
-## 4. Apply pins with backups
+## 4. Apply pins (and backups when needed)
 
 Pass `--write` to apply the pins:
 
@@ -81,11 +81,9 @@ refpinner pin --write
 - **In an interactive terminal:** `refpinner` prompts `apply this pin? [y/N]` for each change. Anything other than `y` or `yes` skips that edit.
 - **When stdin is not a terminal:** `refpinner` applies every resolved pin automatically.
 
-Before replacing any file, `refpinner` saves the exact original bytes to a numbered sibling backup (`ci.yml.bkp`, `ci.yml.bkp2`, ...). Review the diff with `git diff` and remove the `.bkp` file once you are satisfied:
+Under the default `auto` backup policy, `refpinner` skips creating `.bkp` files when the modified file is tracked by an active supported VCS (such as Git, Subversion, Jujutsu, or Mercurial), since `git diff` (or your VCS equivalent) already shows the change.
 
-```sh
-rm .github/workflows/ci.yml.bkp
-```
+When a file is untracked, outside a VCS repository, or when you pass `--backup`, `refpinner` saves the exact original bytes to a numbered sibling backup (`ci.yml.bkp`, `ci.yml.bkp2`, ...) first. Pass `--no-backup` to always skip backups.
 
 Re-run `refpinner lint` to verify everything is now pinned and exits with `0`.
 

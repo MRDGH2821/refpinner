@@ -29,7 +29,11 @@ When you run `pin --write` or `update --write`:
 1. **Exact span edits:** Only the targeted scalar values and trailing annotations are patched in memory; surrounding quotes, indentation, comments, and `\r\n` vs `\n` line endings remain intact.
 2. **AST verification:** `refpinner` re-parses both the original and edited YAML token streams and aborts if any token outside the intended scalars (or newly inserted `ref:` key for GitLab includes) changed.
 3. **File-change verification:** Before writing, `refpinner` verifies the file on disk still matches the bytes it originally read.
-4. **Numbered backups:** Original bytes are written to a new file (`<name>.bkp`, `<name>.bkp2`, ...) with `create_new(true)` (never following symlinks) and matching permissions before atomically renaming a temporary file over the target.
+4. **Backup policy and numbered backups:** Under `auto` (default), if the nearest VCS marker
+   (`.git`, `.svn`, `.jj`, `.hg`, `.sl`, `.bzr`, `_darcs`, `.fslckout`, `_FOSSIL_`) confirms via CLI
+   that the file is tracked, `.bkp` is skipped. Otherwise, original bytes go to `<name>.bkp`
+   (`create_new(true)`, no symlinks, matching permissions) before replacing the target.
+   (`backup = "always"` / `--backup` and `"never"` / `--no-backup` skip VCS checks.)
 5. **Anchor and alias safety:** Files containing YAML anchors (`&`) or aliases (`*`) are reported as warnings during `lint`, and `--write` refuses to modify them so shared YAML nodes cannot be silently diverged.
 
 ## Discovery boundaries and symlinks

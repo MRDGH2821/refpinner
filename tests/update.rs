@@ -737,3 +737,54 @@ fn unattended_write_applies_updates_with_backup_and_skips_unapproved_default_bra
         before
     );
 }
+
+fn git_run(dir: &Path, args: &[&str]) {
+    let mut git = Command::new("git");
+    git.args(args).current_dir(dir);
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_COMMON_DIR",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        git.env_remove(key);
+    }
+    let output = git.output().expect("run git");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn update_write_skips_backup_for_tracked_file_and_honors_backup_flags() {
+    let root = steps(
+        "write-vcs",
+        &[&format!("owner/tool@{OLD} # v4.2.1 (track: v4)")],
+    );
+    git_run(&root, &["init", "-q"]);
+    git_run(&root, &["add", ".github/workflows/ci.yml"]);
+
+    let forge = Forge::new(&tool());
+    let output = update(&root, &forge.url, &["--write"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).ends_with("wrote .github/workflows/ci.yml\n"));
+    assert!(!root.join(".github/workflows/ci.yml.bkp").exists());
+
+    // Reset workflow and verify --backup forces a backup inside the tracked Git repo.
+    std::fs::write(
+        root.join(".github/workflows/ci.yml"),
+        format!("jobs:\n  a:\n    steps:\n      - uses: owner/tool@{OLD} # v4.2.1 (track: v4)\n"),
+    )
+    .expect("reset workflow");
+    let forced = update(&root, &forge.url, &["--write", "--backup"]);
+    assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
+    assert!(
+        stdout(&forced)
+            .ends_with("wrote .github/workflows/ci.yml (backup .github/workflows/ci.yml.bkp)\n")
+    );
+    assert!(root.join(".github/workflows/ci.yml.bkp").exists());
+}

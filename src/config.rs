@@ -24,6 +24,7 @@ pub struct Settings {
     pub platforms: Option<Vec<Platform>>,
     pub suppress: Option<Vec<String>>,
     pub no_symlink_warnings: Option<bool>,
+    pub backup: Option<BackupPolicy>,
     pub references: Option<Vec<ReferenceRule>>,
     pub update_limit: Option<crate::version::Limit>,
     pub forgejo_instance: Option<String>,
@@ -166,6 +167,17 @@ pub struct File {
     pub platform: Platform,
 }
 
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, serde::Serialize, clap::ValueEnum, PartialEq, Eq,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum BackupPolicy {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, serde::Serialize, clap::ValueEnum, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
@@ -194,6 +206,9 @@ impl Settings {
         }
         if child.no_symlink_warnings.is_some() {
             self.no_symlink_warnings = child.no_symlink_warnings;
+        }
+        if child.backup.is_some() {
+            self.backup = child.backup;
         }
         if child.references.is_some() {
             self.references = child.references;

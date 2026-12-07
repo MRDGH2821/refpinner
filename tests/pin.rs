@@ -48,7 +48,7 @@ fn pin(dir: &Path, forge: &Forge) -> Output {
     refpinner(dir, forge, &["pin"])
 }
 
-fn refpinner(dir: &Path, forge: &Forge, args: &[&str]) -> Output {
+fn refpinner_command(dir: &Path, forge: &Forge, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_refpinner"));
     command
         .args(args)
@@ -65,7 +65,13 @@ fn refpinner(dir: &Path, forge: &Forge, args: &[&str]) -> Output {
     ] {
         command.env_remove(proxy);
     }
-    command.output().expect("run refpinner")
+    command
+}
+
+fn refpinner(dir: &Path, forge: &Forge, args: &[&str]) -> Output {
+    refpinner_command(dir, forge, args)
+        .output()
+        .expect("run refpinner")
 }
 
 fn stdout(output: &Output) -> String {
@@ -806,4 +812,332 @@ fn empty_preview_succeeds() {
     assert_eq!(stdout(&output), "");
     assert_eq!(stderr(&output), "");
     assert_eq!(forge.total(), 0);
+}
+
+fn git_run(dir: &Path, args: &[&str]) {
+    let mut git = Command::new("git");
+    git.args(args).current_dir(dir);
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_COMMON_DIR",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        git.env_remove(key);
+    }
+    let output = git.output().expect("run git");
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn git_tracked_workflow_skips_backup_while_untracked_ignored_and_broken_markers_keep_backups() {
+    let workflow = "jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v4\n";
+    let root = project(
+        "git-backup",
+        &[
+            (".gitignore", ".github/workflows/ignored.yml\n"),
+            (".github/workflows/tracked.yml", workflow),
+            (".github/workflows/untracked.yml", workflow),
+            (".github/workflows/ignored.yml", workflow),
+        ],
+    );
+    git_run(&root, &["init", "-q"]);
+    git_run(&root, &["add", ".github/workflows/tracked.yml"]);
+
+    let forge = Forge::new(&setup_node());
+    let output = refpinner(&root, &forge, &["pin", "--write"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(
+        out.contains("wrote .github/workflows/tracked.yml\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "wrote .github/workflows/untracked.yml (backup .github/workflows/untracked.yml.bkp)\n"
+        ),
+        "{out}"
+    );
+    assert!(!root.join(".github/workflows/tracked.yml.bkp").exists());
+    assert_eq!(
+        std::fs::read_to_string(root.join(".github/workflows/untracked.yml.bkp"))
+            .expect("read untracked backup"),
+        workflow
+    );
+
+    // Gitignored file passed explicitly must still receive a backup.
+    let ignored_out = refpinner(
+        &root,
+        &forge,
+        &["pin", "--write", ".github/workflows/ignored.yml"],
+    );
+    assert_eq!(
+        ignored_out.status.code(),
+        Some(0),
+        "{}",
+        stderr(&ignored_out)
+    );
+    assert!(root.join(".github/workflows/ignored.yml.bkp").exists());
+
+    // Real Git worktree (.git file) skips backup for tracked workflows.
+    git_run(&root, &["config", "user.name", "Test"]);
+    git_run(&root, &["config", "user.email", "test@example.com"]);
+    git_run(&root, &["commit", "-q", "-m", "initial"]);
+    let wt_dir = root.parent().expect("parent").join("git-backup-worktree");
+    let _ = std::fs::remove_dir_all(&wt_dir);
+    git_run(&root, &["worktree", "add", "-q", &wt_dir.to_string_lossy()]);
+    std::fs::write(wt_dir.join(".github/workflows/tracked.yml"), workflow).expect("reset wt file");
+    assert!(wt_dir.join(".git").is_file());
+    let wt_out = refpinner(&wt_dir, &forge, &["pin", "--write"]);
+    assert_eq!(wt_out.status.code(), Some(0), "{}", stderr(&wt_out));
+    assert!(
+        stdout(&wt_out).contains("wrote .github/workflows/tracked.yml\n"),
+        "{}",
+        stdout(&wt_out)
+    );
+    assert!(!wt_dir.join(".github/workflows/tracked.yml.bkp").exists());
+    let _ = std::fs::remove_dir_all(&wt_dir);
+
+    let broken = project(
+        "git-broken",
+        &[
+            (".git/HEAD", "not a repo\n"),
+            (".github/workflows/ci.yml", workflow),
+        ],
+    );
+    let broken_output = refpinner(&broken, &forge, &["pin", "--write"]);
+    assert_eq!(
+        broken_output.status.code(),
+        Some(0),
+        "{}",
+        stderr(&broken_output)
+    );
+    assert!(broken.join(".github/workflows/ci.yml.bkp").exists());
+}
+
+#[test]
+fn mixed_nested_projects_and_explicit_files_decide_backups_per_file() {
+    let workflow = "jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v4\n";
+    let root = project(
+        "mixed-vcs",
+        &[
+            ("team/git-app/.github/workflows/ci.yml", workflow),
+            ("team/plain-app/.github/workflows/ci.yml", workflow),
+        ],
+    );
+    git_run(&root.join("team/git-app"), &["init", "-q"]);
+    git_run(
+        &root.join("team/git-app"),
+        &["add", ".github/workflows/ci.yml"],
+    );
+
+    let forge = Forge::new(&setup_node());
+    let scan_out = refpinner(&root, &forge, &["pin", "--write", "--path", "team"]);
+    assert_eq!(scan_out.status.code(), Some(0), "{}", stderr(&scan_out));
+    assert!(
+        !root
+            .join("team/git-app/.github/workflows/ci.yml.bkp")
+            .exists()
+    );
+    assert!(
+        root.join("team/plain-app/.github/workflows/ci.yml.bkp")
+            .exists()
+    );
+
+    // Reset both files and verify explicit positional [FILES]... behave identically.
+    std::fs::write(root.join("team/git-app/.github/workflows/ci.yml"), workflow)
+        .expect("reset git-app");
+    std::fs::write(
+        root.join("team/plain-app/.github/workflows/ci.yml"),
+        workflow,
+    )
+    .expect("reset plain-app");
+    std::fs::remove_file(root.join("team/plain-app/.github/workflows/ci.yml.bkp"))
+        .expect("remove old bkp");
+
+    let explicit_out = refpinner(
+        &root,
+        &forge,
+        &[
+            "pin",
+            "--write",
+            "team/git-app/.github/workflows/ci.yml",
+            "team/plain-app/.github/workflows/ci.yml",
+        ],
+    );
+    assert_eq!(
+        explicit_out.status.code(),
+        Some(0),
+        "{}",
+        stderr(&explicit_out)
+    );
+    assert!(
+        !root
+            .join("team/git-app/.github/workflows/ci.yml.bkp")
+            .exists()
+    );
+    assert!(
+        root.join("team/plain-app/.github/workflows/ci.yml.bkp")
+            .exists()
+    );
+}
+
+#[cfg(unix)]
+fn write_stub(bin_dir: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(bin_dir).expect("create stub bin dir");
+    let path = bin_dir.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("write stub");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod stub");
+}
+
+#[cfg(unix)]
+fn refpinner_with_path(
+    dir: &Path,
+    forge: &Forge,
+    args: &[&str],
+    path_env: &std::ffi::OsStr,
+) -> Output {
+    refpinner_command(dir, forge, args)
+        .env("PATH", path_env)
+        .output()
+        .expect("run refpinner")
+}
+
+#[cfg(unix)]
+#[test]
+fn all_supported_vcs_markers_skip_backups_for_tracked_files_and_fallback_otherwise() {
+    let workflow = "jobs:\n  a:\n    steps:\n      - uses: actions/setup-node@v4\n";
+    let forge = Forge::new(&setup_node());
+    let cases = [
+        (
+            "git-file",
+            ".git",
+            "gitdir: /tmp/worktree\n",
+            "git",
+            "exit 0",
+        ),
+        ("svn", ".svn", "", "svn", "exit 0"),
+        (
+            "jj",
+            ".jj",
+            "",
+            "jj",
+            "for arg in \"$@\"; do if [ \"$arg\" = \"--ignore-working-copy\" ]; then echo \".github/workflows/ci.yml\"; exit 0; fi; done; exit 1",
+        ),
+        ("hg", ".hg", "", "hg", "echo \"C .github/workflows/ci.yml\""),
+        ("sl", ".sl", "", "sl", "echo \"C .github/workflows/ci.yml\""),
+        (
+            "bzr",
+            ".bzr",
+            "",
+            "brz",
+            "echo \".github/workflows/ci.yml\"",
+        ),
+        (
+            "darcs",
+            "_darcs",
+            "",
+            "darcs",
+            "echo \"./.github/workflows/ci.yml\"",
+        ),
+        (
+            "fossil",
+            ".fslckout",
+            "",
+            "fossil",
+            "echo \".github/workflows/ci.yml\"",
+        ),
+        (
+            "fossil-win",
+            "_FOSSIL_",
+            "",
+            "fossil",
+            "echo \".github/workflows/ci.yml\"",
+        ),
+    ];
+
+    for (name, marker, marker_body, bin_name, script) in cases {
+        let root = project(
+            &format!("vcs-{name}"),
+            &[(".github/workflows/ci.yml", workflow)],
+        );
+        if [".svn", ".jj", ".hg", ".sl", ".bzr", "_darcs"].contains(&marker) {
+            std::fs::create_dir_all(root.join(marker)).expect("create marker dir");
+        } else {
+            std::fs::write(root.join(marker), marker_body).expect("write marker file");
+        }
+        let bin_dir = root.join("bin");
+        write_stub(&bin_dir, bin_name, script);
+
+        let output = refpinner_with_path(&root, &forge, &["pin", "--write"], bin_dir.as_os_str());
+        assert_eq!(output.status.code(), Some(0), "{name}: {}", stderr(&output));
+        assert!(
+            !root.join(".github/workflows/ci.yml.bkp").exists(),
+            "{name} should skip backup: {}",
+            stdout(&output)
+        );
+        assert!(
+            stdout(&output).contains("wrote .github/workflows/ci.yml\n"),
+            "{name}: {}",
+            stdout(&output)
+        );
+    }
+
+    // Missing VCS binary falls back to creating a backup.
+    let missing_bin_repo = project("vcs-missing-bin", &[(".github/workflows/ci.yml", workflow)]);
+    std::fs::create_dir_all(missing_bin_repo.join(".hg")).expect("create .hg");
+    let empty_bin = missing_bin_repo.join("empty-bin");
+    std::fs::create_dir_all(&empty_bin).expect("create empty bin");
+    let output = refpinner_with_path(
+        &missing_bin_repo,
+        &forge,
+        &["pin", "--write"],
+        empty_bin.as_os_str(),
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        missing_bin_repo
+            .join(".github/workflows/ci.yml.bkp")
+            .exists()
+    );
+
+    // Nearest ancestor stops at inner marker; does not walk up to outer .git.
+    let nested = project("vcs-nested", &[("sub/.github/workflows/ci.yml", workflow)]);
+    std::fs::create_dir_all(nested.join(".git")).expect("outer .git");
+    std::fs::create_dir_all(nested.join("sub/.hg")).expect("inner .hg");
+    let nested_bin = nested.join("bin");
+    write_stub(&nested_bin, "git", "exit 0");
+    write_stub(&nested_bin, "hg", "exit 0"); // empty stdout => untracked
+    let output = refpinner_with_path(
+        &nested.join("sub"),
+        &forge,
+        &["pin", "--write"],
+        nested_bin.as_os_str(),
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(nested.join("sub/.github/workflows/ci.yml.bkp").exists());
+
+    // Colocated .jj + .git skips backup if either tracks the file.
+    let colocated = project("vcs-colocated", &[(".github/workflows/ci.yml", workflow)]);
+    std::fs::create_dir_all(colocated.join(".git")).expect("colocated .git");
+    std::fs::create_dir_all(colocated.join(".jj")).expect("colocated .jj");
+    let colocated_bin = colocated.join("bin");
+    write_stub(&colocated_bin, "git", "exit 1");
+    write_stub(&colocated_bin, "jj", "echo \".github/workflows/ci.yml\"");
+    let output = refpinner_with_path(
+        &colocated,
+        &forge,
+        &["pin", "--write"],
+        colocated_bin.as_os_str(),
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!colocated.join(".github/workflows/ci.yml.bkp").exists());
 }
